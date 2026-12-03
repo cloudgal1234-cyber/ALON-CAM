@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #fff8ee;
+  --ink: #1f2430;
+}
+
+html {
+  font-size: 20px; /* overridden by the font-size switcher */
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-rubik), system-ui, sans-serif;
+  line-height: 1.55;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 4px solid #1d4ed8;
+  outline-offset: 2px;
+}
