@@ -55,7 +55,7 @@ export default function App() {
     try {
       const res = await fetch("/api/items", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-family-code": codeRef.current },
+        headers: { "Content-Type": "application/json", "x-family-code": encodeURIComponent(codeRef.current) },
         body: JSON.stringify({ items: itemsRef.current }),
       });
       const data = (await res.json()) as { enabled: boolean; needCode?: boolean; items?: SavedItem[]; error?: boolean };

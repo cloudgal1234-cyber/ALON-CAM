@@ -19,8 +19,16 @@ async function redis(command: unknown[]): Promise<unknown> {
   return ((await res.json()) as { result: unknown }).result;
 }
 
-function codeOk(given: string | null): boolean {
-  const secret = process.env.FAMILY_CODE ?? "";
+function codeOk(givenRaw: string | null): boolean {
+  // The client URL-encodes the code (headers must be ASCII); trim stray spaces/newlines on both sides
+  let given = givenRaw ?? "";
+  try {
+    given = decodeURIComponent(given);
+  } catch {
+    /* keep raw value */
+  }
+  given = given.trim().normalize("NFC");
+  const secret = (process.env.FAMILY_CODE ?? "").trim().normalize("NFC");
   if (!secret || !given) return false;
   const a = Buffer.from(given);
   const b = Buffer.from(secret);
