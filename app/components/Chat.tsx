@@ -100,8 +100,8 @@ export default function Chat({ onSave, onNewChat, onGoToList }: Props) {
           messages: next.map(({ role, content }) => ({ role, content })),
         }),
       });
-      const data = (await res.json()) as { reply: string };
-      setMessages([...next, { id: uid(), role: "assistant", content: data.reply, chips: Boolean(deviceId) }]);
+      const data = (await res.json()) as { reply: string; mock?: boolean };
+      setMessages([...next, { id: uid(), role: "assistant", content: data.reply, chips: Boolean(deviceId), mock: data.mock }]);
     } catch {
       setMessages([
         ...next,
@@ -272,6 +272,9 @@ export default function Chat({ onSave, onNewChat, onGoToList }: Props) {
             >
               {m.content}
             </div>
+            {m.mock && m.chips && (
+              <p className="text-sm text-stone-500">⚙️ תשובת הדגמה (ה-AI האמיתי לא מחובר: חסר מפתח, או שהמפתח נדחה)</p>
+            )}
             {m.chips && m.id === lastChipsId && !loading && !offered && (
               <div className="flex w-full flex-col gap-2">
                 <Chip tone="green" onClick={() => send("הצלחתי, מה השלב הבא?", "ok")}>

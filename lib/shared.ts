@@ -45,6 +45,8 @@ export interface ChatMessage {
   content: string;
   /** Show quick-reply chips under this bot message */
   chips?: boolean;
+  /** True when the answer came from the offline demo script instead of a real AI */
+  mock?: boolean;
 }
 
 export interface Diagnosis {
