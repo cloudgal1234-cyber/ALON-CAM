@@ -1,11 +1,9 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
+import { generate, type AiMessage } from "@/lib/ai";
 import { getDevice, type DeviceId } from "@/lib/shared";
 import { mockChat } from "@/lib/mock";
 
 export const runtime = "nodejs";
-
-const MODEL = "claude-sonnet-5-5";
 
 function systemPrompt(deviceId: DeviceId | null, failCount: number): string {
   const device = getDevice(deviceId);
@@ -24,41 +22,20 @@ function systemPrompt(deviceId: DeviceId | null, failCount: number): string {
 7. ההודעה קצרה: עד 3 משפטים. אפשר אימוג'י אחד לכל היותר. אל תשתמשי בעיצוב מרקדאון, כוכביות או כותרות.
 8. אל תציעי לפנות לאלון. המערכת מציעה זאת בעצמה בזמן הנכון.
 9. אל תבקשי ממנה פעולות מסוכנות (פורמט, מחיקת קבצים, איפוס מפעל, מסירת סיסמאות).
+10. אל תמציאי כפתורים או תפריטים. אם את לא בטוחה איך משהו נראה בדיוק, בקשי ממנה לתאר מה היא רואה.
 ${failCount >= 1 ? `\nשימי לב: כבר ${failCount} ניסיונות נכשלו, לכן נסי כיוון שונה לגמרי.` : ""}`;
 }
 
-interface Msg {
-  role: "user" | "assistant";
-  content: string;
-}
-
 export async function POST(req: Request) {
-  const body = (await req.json()) as { deviceId: DeviceId | null; messages: Msg[]; failCount?: number };
-  const { deviceId, messages, failCount = 0 } = body;
+  const { deviceId, messages, failCount = 0 } = (await req.json()) as {
+    deviceId: DeviceId | null;
+    messages: AiMessage[];
+    failCount?: number;
+  };
 
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) {
-    return NextResponse.json({ reply: mockChat(deviceId, messages), mock: true });
-  }
+  if (!deviceId) return NextResponse.json({ reply: mockChat(null, messages), mock: true });
 
-  try {
-    const client = new Anthropic({ apiKey: key });
-    // API requires first message to be from the user; drop the local greeting.
-    const trimmed = [...messages];
-    while (trimmed.length && trimmed[0].role !== "user") trimmed.shift();
-    const res = await client.messages.create({
-      model: MODEL,
-      max_tokens: 400,
-      system: systemPrompt(deviceId, failCount),
-      messages: trimmed,
-    });
-    const reply = res.content
-      .map((b) => (b.type === "text" ? b.text : ""))
-      .join("")
-      .trim();
-    return NextResponse.json({ reply: reply || mockChat(deviceId, messages) });
-  } catch (err) {
-    console.error("chat error", err);
-    return NextResponse.json({ reply: mockChat(deviceId, messages), mock: true });
-  }
+  const reply = await generate({ system: systemPrompt(deviceId, failCount), messages, maxTokens: 400 });
+  if (reply) return NextResponse.json({ reply });
+  return NextResponse.json({ reply: mockChat(deviceId, messages), mock: true });
 }
