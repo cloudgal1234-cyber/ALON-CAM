@@ -14,9 +14,13 @@ export interface AiRequest {
 }
 
 // Tried in order: model names get retired, so keep several (aliases first).
-const GEMINI_MODELS = [process.env.GEMINI_MODEL, "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"].filter(
-  (m, i, a): m is string => Boolean(m) && a.indexOf(m) === i,
-);
+const GEMINI_MODELS = [
+  process.env.GEMINI_MODEL,
+  "gemini-3.5-flash-lite",
+  "gemini-flash-lite-latest",
+  "gemini-flash-latest",
+  "gemini-3.5-flash",
+].filter((m, i, a): m is string => Boolean(m) && a.indexOf(m) === i);
 const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 
 /** The API needs the conversation to start with a user turn and alternate roles. */
@@ -33,11 +37,18 @@ function normalize(messages: AiMessage[]): AiMessage[] {
 
 async function viaGemini(req: AiRequest, key: string): Promise<string> {
   const errors: string[] = [];
+  const deadline = Date.now() + 25000;
   for (const model of GEMINI_MODELS) {
-    try {
-      return await geminiOnce(req, key, model);
-    } catch (err) {
-      errors.push(`${model}: ${err instanceof Error ? err.message : String(err)}`);
+    for (let attempt = 0; attempt < 2 && Date.now() < deadline; attempt++) {
+      try {
+        return await geminiOnce(req, key, model);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        errors.push(`${model}: ${msg.slice(0, 160)}`);
+        // Retry the same model once only for temporary overload; otherwise move on
+        if (!/ 503|ate limit|UNAVAILABLE/.test(msg)) break;
+        await new Promise((r) => setTimeout(r, 700));
+      }
     }
   }
   throw new Error(errors.join(" || "));
@@ -47,6 +58,7 @@ async function geminiOnce(req: AiRequest, key: string, model: string): Promise<s
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    signal: AbortSignal.timeout(9000),
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: req.system }] },
       contents: normalize(req.messages).map((m) => ({
@@ -54,10 +66,9 @@ async function geminiOnce(req: AiRequest, key: string, model: string): Promise<s
         parts: [{ text: m.content }],
       })),
       generationConfig: {
-        maxOutputTokens: req.maxTokens,
+        // Headroom in case the model spends some tokens thinking; the prompt keeps answers short anyway
+        maxOutputTokens: Math.max(req.maxTokens, 1024),
         temperature: 0.4,
-        // Keep answers short and fast: no hidden "thinking" budget
-        thinkingConfig: { thinkingBudget: 0 },
         ...(req.json ? { responseMimeType: "application/json" } : {}),
       },
     }),

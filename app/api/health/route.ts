@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { generateDetailed } from "@/lib/ai";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
 /** Open /api/health in the browser to see whether a real AI answers, and why not if it doesn't. Never prints keys. */

@@ -4,6 +4,7 @@ import { getDevice, type DeviceId, type Diagnosis } from "@/lib/shared";
 import { mockDiagnosis } from "@/lib/mock";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function POST(req: Request) {
   const { deviceId, messages } = (await req.json()) as { deviceId: DeviceId | null; messages: AiMessage[] };

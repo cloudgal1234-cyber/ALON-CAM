@@ -4,6 +4,7 @@ import { getDevice, type DeviceId } from "@/lib/shared";
 import { mockChat } from "@/lib/mock";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 function systemPrompt(deviceId: DeviceId | null, failCount: number): string {
   const device = getDevice(deviceId);
