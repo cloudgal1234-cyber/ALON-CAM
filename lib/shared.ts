@@ -90,6 +90,16 @@ export function whatsappUrl(text: string): string {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
+/** Union by id; an item counts as resolved if any copy says so. Newest list order first. */
+export function mergeItems(a: SavedItem[], b: SavedItem[]): SavedItem[] {
+  const map = new Map<string, SavedItem>();
+  for (const item of [...a, ...b]) {
+    const prev = map.get(item.id);
+    map.set(item.id, prev ? { ...prev, ...item, resolved: prev.resolved || item.resolved } : item);
+  }
+  return [...map.values()].sort((x, y) => y.createdAt.localeCompare(x.createdAt));
+}
+
 export function uid(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }

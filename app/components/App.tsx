@@ -1,16 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ClipboardList, MessageCircle } from "lucide-react";
-import type { SavedItem } from "@/lib/shared";
+import { mergeItems, type SavedItem } from "@/lib/shared";
 import Chat from "./Chat";
 import Repository from "./Repository";
 
 const ITEMS_KEY = "alon-cam:items";
 const SIZE_KEY = "alon-cam:size";
+const CODE_KEY = "alon-cam:code";
 type Size = "normal" | "large" | "xl";
 const SIZE_PX: Record<Size, string> = { normal: "18px", large: "22px", xl: "27px" };
 const SIZE_LABEL: Record<Size, string> = { normal: "רגיל", large: "גדול", xl: "ענק" };
+
+/** off = this device only; needcode = cloud list exists but we have no valid code; ok = synced */
+export type SyncStatus = "unknown" | "off" | "needcode" | "wrongcode" | "ok" | "error";
 
 export default function App() {
   const [tab, setTab] = useState<"chat" | "list">("chat");
@@ -18,6 +22,12 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [size, setSize] = useState<Size>("large");
   const [chatKey, setChatKey] = useState(0);
+  const [sync, setSync] = useState<SyncStatus>("unknown");
+  const [code, setCode] = useState("");
+  const itemsRef = useRef<SavedItem[]>([]);
+  const codeRef = useRef("");
+  itemsRef.current = items;
+  codeRef.current = code;
 
   useEffect(() => {
     try {
@@ -25,6 +35,7 @@ export default function App() {
       if (raw) setItems(JSON.parse(raw));
       const s = localStorage.getItem(SIZE_KEY) as Size | null;
       if (s && s in SIZE_PX) setSize(s);
+      setCode(localStorage.getItem(CODE_KEY) ?? "");
     } catch {
       /* ignore corrupt storage */
     }
@@ -39,6 +50,49 @@ export default function App() {
     document.documentElement.style.fontSize = SIZE_PX[size];
     if (loaded) localStorage.setItem(SIZE_KEY, size);
   }, [size, loaded]);
+
+  const doSync = useCallback(async () => {
+    try {
+      const res = await fetch("/api/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-family-code": codeRef.current },
+        body: JSON.stringify({ items: itemsRef.current }),
+      });
+      const data = (await res.json()) as { enabled: boolean; needCode?: boolean; items?: SavedItem[]; error?: boolean };
+      if (!data.enabled) return setSync("off");
+      if (res.status === 401) return setSync(codeRef.current ? "wrongcode" : "needcode");
+      if (!res.ok || !data.items) return setSync("error");
+      const merged = mergeItems(itemsRef.current, data.items);
+      if (JSON.stringify(merged) !== JSON.stringify(itemsRef.current)) setItems(merged);
+      setSync("ok");
+    } catch {
+      setSync("error");
+    }
+  }, []);
+
+  // Sync once loaded, whenever the list or code changes, periodically, and when the tab becomes visible again
+  useEffect(() => {
+    if (!loaded) return;
+    const t = setTimeout(doSync, 600);
+    return () => clearTimeout(t);
+  }, [loaded, items, code, doSync]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    const iv = setInterval(doSync, 30000);
+    const onVis = () => document.visibilityState === "visible" && doSync();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(iv);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [loaded, doSync]);
+
+  const saveCode = (c: string) => {
+    const clean = c.trim();
+    localStorage.setItem(CODE_KEY, clean);
+    setCode(clean);
+  };
 
   const addItem = useCallback((item: SavedItem) => setItems((prev) => [item, ...prev]), []);
   const resolveItem = useCallback(
@@ -83,7 +137,7 @@ export default function App() {
         <div className={tab === "chat" ? "flex flex-1 flex-col" : "hidden"}>
           <Chat key={chatKey} onSave={addItem} onNewChat={() => setChatKey((k) => k + 1)} onGoToList={() => setTab("list")} />
         </div>
-        {tab === "list" && <Repository items={items} onResolve={resolveItem} />}
+        {tab === "list" && <Repository items={items} onResolve={resolveItem} sync={sync} onCode={saveCode} />}
       </main>
     </div>
   );

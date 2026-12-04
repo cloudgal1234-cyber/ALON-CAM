@@ -2,11 +2,59 @@
 
 import { useState } from "react";
 import { CheckCircle2, ChevronDown, ChevronUp, MessageCircle } from "lucide-react";
+import type { SyncStatus } from "./App";
 import { DEVICES, TAG_LABEL, diagnosisToText, getDevice, whatsappUrl, type ItemTag, type SavedItem } from "@/lib/shared";
 
 type Filter = "all" | ItemTag;
 
-export default function Repository({ items, onResolve }: { items: SavedItem[]; onResolve: (id: string) => void }) {
+function SyncBanner({ sync, onCode }: { sync: SyncStatus; onCode: (c: string) => void }) {
+  const [val, setVal] = useState("");
+  if (sync === "ok") return <p className="rounded-xl bg-emerald-50 p-2 text-center text-base text-emerald-900">☁️ הרשימה מסונכרנת בין כל המכשירים</p>;
+  if (sync === "off")
+    return <p className="rounded-xl bg-stone-100 p-2 text-center text-base text-stone-700">הרשימה נשמרת רק במכשיר הזה</p>;
+  if (sync === "error")
+    return <p className="rounded-xl bg-red-50 p-2 text-center text-base text-red-900">אין חיבור כרגע. הרשימה נשמרת במכשיר ותסתנכרן בהמשך.</p>;
+  if (sync === "needcode" || sync === "wrongcode")
+    return (
+      <form
+        className="flex flex-col gap-2 rounded-2xl border-2 border-sky-400 bg-sky-50 p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onCode(val);
+        }}
+      >
+        <label className="text-base font-bold" htmlFor="fam-code">
+          כדי לראות את הרשימה בכל המכשירים, תכניסי את קוד המשפחה
+        </label>
+        {sync === "wrongcode" && <p className="text-base font-semibold text-red-700">הקוד לא נכון, נסי שוב.</p>}
+        <div className="flex gap-2">
+          <input
+            id="fam-code"
+            value={val}
+            onChange={(e) => setVal(e.target.value)}
+            className="min-w-0 flex-1 rounded-xl border-2 border-sky-500 bg-white px-3 py-2 text-lg"
+            autoComplete="off"
+          />
+          <button type="submit" className="rounded-xl bg-sky-700 px-4 text-lg font-bold text-white">
+            אישור
+          </button>
+        </div>
+      </form>
+    );
+  return null;
+}
+
+export default function Repository({
+  items,
+  onResolve,
+  sync,
+  onCode,
+}: {
+  items: SavedItem[];
+  onResolve: (id: string) => void;
+  sync: SyncStatus;
+  onCode: (c: string) => void;
+}) {
   const [filter, setFilter] = useState<Filter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
@@ -25,6 +73,7 @@ export default function Repository({ items, onResolve }: { items: SavedItem[]; o
   return (
     <div className="flex flex-col gap-4">
       <h2 className="text-2xl font-bold">📋 עד שאלון יבוא</h2>
+      <SyncBanner sync={sync} onCode={onCode} />
 
       {active.length > 0 && (
         <a
